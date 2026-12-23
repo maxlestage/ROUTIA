@@ -8,12 +8,16 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::pages::LEGAL;
+use crate::pwa::OFFLINE;
 use crate::server::{app, site_dir};
 
 /// Les pages à écrire : (chemin demandé, fichier écrit, statut attendu).
-const PAGES: [(&str, &str, u16); 3] = [
+const PAGES: [(&str, &str, u16); 5] = [
     ("/", "index.html", 200),
     ("/app/", "app/index.html", 200),
+    (LEGAL, "mentions-legales/index.html", 200),
+    (OFFLINE, "offline.html", 200),
     ("/404", "404.html", 404),
 ];
 
@@ -145,7 +149,7 @@ pub async fn export(out: &Path, base: &str) -> io::Result<usize> {
 }
 
 /// Tous les fichiers sous `dir`, récursivement, dans l'ordre.
-fn files(dir: &Path) -> Vec<PathBuf> {
+pub(crate) fn files(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return found;

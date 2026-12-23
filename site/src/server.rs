@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 
 use paquets::prelude::*;
 
-use crate::pages;
+use crate::{pages, pwa};
 
 /// Les pages du site, pour le plan.
-pub const ROUTES: [&str; 2] = ["/", "/app/"];
+pub const ROUTES: [&str; 3] = ["/", "/app/", pages::LEGAL];
 
 /// Le dossier `site/` : `SITE_DIR`, le dossier courant s'il a `public/`, sinon celui
 /// de la crate.
@@ -83,6 +83,32 @@ fn robots(req: &Request) -> Response {
         ))
 }
 
+fn manifest() -> Response {
+    Response::new()
+        .header("content-type", "application/manifest+json")
+        .header("cache-control", "no-cache")
+        .send(pwa::manifest().to_string())
+}
+
+/// Le service worker, écrit une seule fois : il lit chaque fichier du site.
+fn worker(css_version: &'static str) -> Response {
+    static WORKER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let js = WORKER.get_or_init(|| {
+        // N'importe quelle adresse convient : seuls les fichiers du site sont gardés.
+        let ctx = pages::Ctx::new("https://maxlestage.github.io/ROUTIA".into(), css_version);
+        pwa::worker(&[
+            ("/", pages::home(&ctx).render()),
+            ("/app/", pages::tracker(&ctx).render()),
+            (pages::LEGAL, pages::legal(&ctx).render()),
+            (pwa::OFFLINE, pages::offline(&ctx).render()),
+        ])
+    });
+    Response::new()
+        .header("content-type", "text/javascript; charset=utf-8")
+        .header("cache-control", "no-cache")
+        .send(js.clone())
+}
+
 /// L'application, prête à tourner ou à être testée.
 pub fn app() -> App {
     let css = std::fs::read(site_dir().join("public/site.css")).unwrap_or_default();
@@ -100,19 +126,23 @@ pub fn app() -> App {
     });
     app.get("/sitemap.xml", |req: Request| async move { sitemap(&req) });
     app.get("/robots.txt", |req: Request| async move { robots(&req) });
+    app.get(pages::LEGAL, move |req: Request| async move {
+        pages::legal(&pages::Ctx::new(origin(&req), css_version))
+            .into_response()
+            .header("cache-control", "no-cache")
+    });
     // Installable sur l'écran d'accueil, utilisable hors ligne.
-    app.pwa(
-        Pwa::new("Routia")
-            .short_name("Routia")
-            .description("Le tracker d'habitudes minimaliste : une habitude à la fois.")
-            .start_url("/app/")
-            .theme_color("#0b0820")
-            .background_color("#0b0820")
-            .categories(["health", "lifestyle", "productivity"])
-            .icon("/assets/icon-192.png", "192x192", "image/png")
-            .icon("/assets/icon-512.png", "512x512", "image/png")
-            .maskable_icon("/assets/icon-maskable-512.png", "512x512", "image/png"),
+    app.get(
+        "/manifest.webmanifest",
+        |_: Request| async move { manifest() },
     );
+    app.get(
+        "/sw.js",
+        move |_: Request| async move { worker(css_version) },
+    );
+    app.get(pwa::OFFLINE, move |req: Request| async move {
+        pages::offline(&pages::Ctx::new(origin(&req), css_version)).into_response()
+    });
     app.fallback(move |req: Request| async move {
         pages::not_found(&pages::Ctx::new(origin(&req), css_version)).into_response()
     });

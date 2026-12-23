@@ -9,6 +9,8 @@ pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod pages;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod pwa;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod server;
 
 #[cfg(target_arch = "wasm32")]

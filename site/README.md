@@ -9,8 +9,9 @@ canvas dessinés en Rust (API Canvas 2D) et des animations CSS.
 |---|---|
 | Règles des habitudes (dates, séries, historique, export) | `src/habits.rs` (testé) |
 | Îlots : anneaux animés, tour de briques, tracker | `src/islands.rs` |
-| Serveur, routes, PWA | `src/server.rs` |
-| Pages (accueil, app, 404) | `src/pages.rs` |
+| Serveur, routes | `src/server.rs` |
+| Application installable : manifeste, service worker | `src/pwa.rs`, `src/sw.js` |
+| Pages (accueil, app, mentions légales, hors ligne, 404), pied de page | `src/pages.rs` |
 | Export statique pour GitHub Pages | `src/export.rs` |
 | Navigateur : canvas 2D, animations, stockage, export | `src/client/` |
 | Styles (mobile first), logo | `public/` |
@@ -21,6 +22,8 @@ canvas dessinés en Rust (API Canvas 2D) et des animations CSS.
 |---|---|
 | `/` | présentation : anneaux qui se remplissent et jours en orbite (canvas 2D), tour de briques qui tombent et rebondissent, cartes avec halo et verso qui se dévoile, iPhone qui flotte, animations au défilement |
 | `/app/` | le tracker, installable et hors ligne (`manifest.webmanifest`, service worker) |
+| `/mentions-legales/` | éditeur, hébergement, confidentialité, licence |
+| `/offline.html` | montrée sans réseau, pour une page jamais ouverte |
 | `/sitemap.xml`, `/robots.txt` | pour les moteurs de recherche |
 
 ## Construire et lancer

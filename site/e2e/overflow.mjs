@@ -7,7 +7,7 @@ import { chromium } from 'playwright';
 
 const base = (process.argv[2] ?? 'http://localhost:4100').replace(/\/$/, '');
 const widths = [320, 360, 390, 430, 768, 1024, 1440];
-const pages = ['/', '/app/'];
+const pages = ['/', '/app/', '/mentions-legales/', '/offline.html'];
 const browser = await chromium.launch();
 let failures = 0;
 

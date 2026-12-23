@@ -4,8 +4,14 @@ use paquets::prelude::*;
 
 use crate::habits::{Cell, Day, Habit};
 use crate::islands;
+use crate::pwa;
 
 const FONTS: &str = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Syne:wght@600;700;800&display=swap";
+
+/// La page légale (avec sa barre finale : GitHub Pages sert un dossier à cet endroit).
+pub const LEGAL: &str = "/mentions-legales/";
+/// Le code source, ses tickets et son histoire.
+const SOURCE: &str = "https://github.com/maxlestage/ROUTIA";
 
 /// Ce qu'il faut pour rendre une page.
 pub struct Ctx {
@@ -95,19 +101,20 @@ fn layout(ctx: &Ctx, title: &str, description: &str, path: &str, content: Elemen
     let mut seo = Seo::new()
         .site_name("Routia")
         .base_url(ctx.origin.clone())
-        .canonical(path.to_owned())
         .image("/assets/og.svg")
         .og_type("website")
         .locale("fr_FR")
         .meta_name("author", "Maxime Nathan Lestage")
-        .meta_name("apple-mobile-web-app-title", "Routia")
         .json_ld(
             r#"{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Routia","applicationCategory":"HealthApplication","operatingSystem":"iOS, Web","offers":{"@type":"Offer","price":"0","priceCurrency":"EUR"}}"#,
         );
-    if path == "/404" {
-        seo = seo.noindex(true);
-    }
-    let head = r##"<meta name="color-scheme" content="dark"/><meta name="theme-color" content="#0b0820"/><link rel="icon" href="/assets/logo.svg" type="image/svg+xml"/><link rel="apple-touch-icon" href="/assets/apple-touch-icon.png"/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>"##;
+    // Les moteurs de recherche ne gardent ni la page introuvable ni la page hors ligne.
+    seo = if path == "/404" || path == pwa::OFFLINE {
+        seo.noindex(true)
+    } else {
+        seo.canonical(path.to_owned())
+    };
+    let head = r##"<meta name="color-scheme" content="dark"/><link rel="icon" href="/assets/logo.svg" type="image/svg+xml"/><link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin=""/>"##;
     let root =
         div()
             .class("site")
@@ -129,6 +136,7 @@ fn layout(ctx: &Ctx, title: &str, description: &str, path: &str, content: Elemen
         .stylesheet(FONTS)
         .stylesheet(format!("/site.css?v={}", ctx.css))
         .head(head)
+        .head(pwa::head())
         .body(root)
 }
 
@@ -195,28 +203,179 @@ fn navbar(path: &str) -> Element {
         )
 }
 
+/// Une colonne du pied de page : l'id de son titre, son titre, ses liens (adresse, texte).
+type Column = (
+    &'static str,
+    &'static str,
+    &'static [(&'static str, &'static str)],
+);
+
+/// Les liens du pied de page : les sections de l'accueil, le projet, les autres sites de
+/// l'auteur, la page légale.
+const FOOTER: [Column; 4] = [
+    (
+        "pied-produit",
+        "Le produit",
+        &[
+            ("/app/", "App web"),
+            ("/#fonctionnalites", "Fonctionnalités"),
+            ("/#series", "Séries"),
+            ("/#etapes", "Trois étapes"),
+            ("/#historique", "Historique"),
+            ("/#ios", "App iPhone"),
+            ("/#vie-privee", "Vie privée"),
+            ("/#faq", "Questions"),
+        ],
+    ),
+    (
+        "pied-ressources",
+        "Ressources",
+        &[
+            (
+                "https://github.com/maxlestage/ROUTIA#readme",
+                "Documentation",
+            ),
+            (SOURCE, "Code source"),
+            (
+                "https://github.com/maxlestage/ROUTIA/issues",
+                "Signaler un problème",
+            ),
+            (
+                "https://github.com/maxlestage/ROUTIA/commits/master",
+                "Nouveautés",
+            ),
+            ("/sitemap.xml", "Plan du site"),
+        ],
+    ),
+    (
+        "pied-auteur",
+        "Du même auteur",
+        &[
+            ("https://maxlestage.github.io/Rythme/", "Rythme"),
+            ("https://maxlestage.github.io/Facile/", "Facile"),
+            ("https://maxlestage.github.io/FERRO/", "FERRO"),
+            ("https://maxlestage.github.io/RYVEX/", "RYVEX"),
+            ("https://maxlestage.github.io/VYRON/", "VYRON"),
+            ("https://maxlestage.github.io/HOSTRIX/", "HOSTRIX"),
+            ("https://maxlestage.github.io/RUNIX/", "RUNIX"),
+        ],
+    ),
+    (
+        "pied-legal",
+        "Informations légales",
+        &[
+            (LEGAL, "Mentions légales"),
+            ("/mentions-legales/#confidentialite", "Confidentialité"),
+            ("/mentions-legales/#licence", "Licence"),
+        ],
+    ),
+];
+
+const ARROW_UP: &str = r##"<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>"##;
+
 fn site_footer() -> Element {
-    footer()
-        .class("footer")
+    footer().class("footer").child(
+        div()
+            .class("footer__inner")
+            .child(
+                div()
+                    .class("footer__top")
+                    .child(
+                        div()
+                            .class("footer__brand")
+                            .child(
+                                a().class("nav__brand")
+                                    .href("/")
+                                    .attr("aria-label", "Routia, accueil")
+                                    .child(logo())
+                                    .child(span().text("Routia")),
+                            )
+                            .child(p().class("footer__tagline").text("Une habitude à la fois."))
+                            // Deux semaines cochées, comme dans l'historique.
+                            .child(
+                                div()
+                                    .class("mini-grid")
+                                    .attr("aria-hidden", "true")
+                                    .children((0..14).map(|i| {
+                                        span()
+                                            .class(if i == 9 { "is-missed" } else { "is-done" })
+                                            .style(format!("--i:{i}"))
+                                    })),
+                            )
+                            .child(p().text("Vos données restent sur votre appareil."))
+                            .child(
+                                p().class("footer__small")
+                                    .text("Écrit en Rust avec Paquets, et en Swift pour l'iPhone."),
+                            ),
+                    )
+                    .children(FOOTER.iter().map(|(id, title, links)| {
+                        nav()
+                            .class("footer__col")
+                            .attr("aria-labelledby", *id)
+                            .child(h2().id(*id).text(*title))
+                            .child(
+                                ul().children(
+                                    links.iter().map(|(href, label)| {
+                                        li().child(a().href(*href).text(*label))
+                                    }),
+                                ),
+                            )
+                    })),
+            )
+            .child(footer_install())
+            .child(
+                div()
+                    .class("footer__end")
+                    .child(p().text("© 2026 Maxime Nathan Lestage. Tous droits réservés."))
+                    .child(
+                        a().class("footer__up")
+                            .href("#top")
+                            .attr("aria-label", "Retour en haut de la page")
+                            .html(ARROW_UP),
+                    )
+                    .child(p().text(
+                        "Routia est un projet indépendant, sans lien avec Apple ou Google. \
+                         Les noms et marques cités appartiennent à leurs propriétaires.",
+                    ))
+                    .child(
+                        p().class("footer__made")
+                            .child(strong().text("Conçu et développé par Maxime Nathan Lestage")),
+                    ),
+            ),
+    )
+}
+
+/// Comment installer le site comme une application : sans aucun script, et caché dans
+/// l'application installée (`display-mode: standalone`).
+fn footer_install() -> Element {
+    let ways = [
+        (
+            "iPhone et iPad",
+            "Dans Safari\u{a0}: Partager, puis «\u{a0}Sur l'écran d'accueil\u{a0}».",
+        ),
+        (
+            "Android",
+            "Dans Chrome\u{a0}: menu ⋮, puis «\u{a0}Installer l'application\u{a0}».",
+        ),
+        (
+            "Ordinateur",
+            "Dans Chrome ou Edge\u{a0}: l'icône d'installation de la barre d'adresse.",
+        ),
+    ];
+    details()
+        .class("faq__item glass footer__install")
         .child(
-            div()
-                .class("footer__inner")
-                .child(
-                    div()
-                        .class("footer__brand")
-                        .child(logo())
-                        .child(strong().text("Routia"))
-                        .child(p().text("Une habitude à la fois. Écrit en Rust avec Paquets, et en Swift pour l'iPhone.")),
-                )
-                .child(
-                    nav().class("footer__links").attr("aria-label", "Pied de page")
-                        .child(a().href("/app/").text("L'app web"))
-                        .child(a().href("/#ios").text("L'app iPhone"))
-                        .child(a().href("/#faq").text("Questions"))
-                        .child(a().href("https://github.com/maxlestage/ROUTIA").attr("rel", "noopener").text("Code source")),
-                ),
+            summary()
+                .child(span().text("Installer l'application"))
+                .child(span().class("faq__plus").attr("aria-hidden", "true")),
         )
-        .child(p().class("footer__legal").text("© 2026 Routia · Vos données restent sur votre appareil."))
+        .child(
+            ul().children(
+                ways.iter().map(|(device, how)| {
+                    li().child(strong().text(*device)).child(span().text(*how))
+                }),
+            ),
+        )
 }
 
 // ----- Accueil ----------------------------------------------------------------------
@@ -479,6 +638,7 @@ fn steps() -> Element {
     ];
     section()
         .class("section steps")
+        .id("etapes")
         .child(heading(
             "03",
             "Comment ça marche",
@@ -521,6 +681,7 @@ fn history() -> Element {
     let first = today.week_start().shift(-28);
     section()
         .class("section history-demo")
+        .id("historique")
         .child(heading(
             "04",
             "Historique",
@@ -692,6 +853,7 @@ fn privacy() -> Element {
     ];
     section()
         .class("section privacy")
+        .id("vie-privee")
         .child(heading(
             "06",
             "Vie privée",
@@ -748,7 +910,7 @@ fn faq() -> Element {
             "07",
             "FAQ",
             "Questions fréquentes.",
-            "Et si la vôtre n'y est pas, le code est ouvert.",
+            "Et si la vôtre n'y est pas, le code source est public.",
         ))
         .child(div().class("faq__list").children(list.iter().map(|(q, r)| {
             details()
@@ -804,6 +966,112 @@ pub fn tracker(ctx: &Ctx) -> Page {
         "Mes habitudes — Routia",
         "Créez vos habitudes, cochez la journée et suivez votre série. Hors ligne, sans compte.",
         "/app/",
+        content,
+    )
+}
+
+// ----- Mentions légales -------------------------------------------------------------
+
+pub fn legal(ctx: &Ctx) -> Page {
+    let link = |href: &'static str, label: &'static str| a().href(href).text(label);
+    let content = main()
+        .class("legal")
+        .child(
+            header()
+                .class("app-page__head")
+                .child(p().class("eyebrow").text("Informations légales"))
+                .child(h1().class("heading__title").text("Mentions légales et confidentialité"))
+                .child(p().class("app-page__lead").text(
+                    "En bref\u{a0}: vos habitudes restent chez vous, sans compte ni mesure d'audience.",
+                )),
+        )
+        .child(
+            div()
+                .class("legal__body glass")
+                .child(h2().text("Éditeur"))
+                .child(p().text("Ce site et l'application Routia sont publiés par Maxime Nathan Lestage."))
+                .child(h2().text("Contact"))
+                .child(
+                    p().text("Une question, une erreur\u{a0}? Écrivez dans ")
+                        .child(link("https://github.com/maxlestage/ROUTIA/issues", "les tickets du projet sur GitHub"))
+                        .text(". Ils sont publics\u{a0}: n'y mettez rien de personnel."),
+                )
+                .child(h2().text("Hébergement"))
+                .child(p().text(
+                    "Le site est hébergé par GitHub Pages\u{a0}: GitHub, Inc., 88 Colin P. Kelly Jr. Street, \
+                     San Francisco, CA 94107, États-Unis.",
+                ))
+                .child(h2().id("confidentialite").text("Confidentialité"))
+                .child(
+                    ul().child(li().text(
+                        "Vos habitudes sont enregistrées dans votre navigateur (localStorage). Elles ne sont \
+                         envoyées nulle part. Effacer les données du site les efface pour de bon.",
+                    ))
+                    .child(li().text(
+                        "Le bilan est copié ou téléchargé seulement quand vous le demandez.",
+                    ))
+                    .child(li().text(
+                        "Pour marcher sans réseau, le site garde aussi une copie de ses pages et de ses fichiers \
+                         dans votre navigateur.",
+                    ))
+                    .child(li().text(
+                        "Il ne dépose aucun cookie, n'affiche aucune publicité et ne mesure pas votre visite.",
+                    ))
+                    .child(
+                        li().text("Ses polices viennent de Google Fonts\u{a0}: Google reçoit alors votre adresse IP. Voir ")
+                            .child(link("https://developers.google.com/fonts/faq/privacy", "ce qu'en dit Google"))
+                            .text("."),
+                    )
+                    .child(
+                        li().text("GitHub, qui l'héberge, reçoit aussi votre adresse IP. Voir ")
+                            .child(link(
+                                "https://docs.github.com/fr/site-policy/privacy-policies/github-general-privacy-statement",
+                                "sa politique de confidentialité",
+                            ))
+                            .text("."),
+                    )
+                    .child(li().text(
+                        "L'app iPhone garde vos habitudes sur l'appareil, sans compte ni serveur.",
+                    )),
+                )
+                .child(h2().id("licence").text("Licence"))
+                .child(
+                    p().text("Tous droits réservés. ")
+                        .child(link(SOURCE, "Le code source"))
+                        .text(" peut être lu, mais ni copié ni réutilisé sans l'accord écrit de l'auteur."),
+                ),
+        );
+    layout(
+        ctx,
+        "Mentions légales et confidentialité — Routia",
+        "Qui publie Routia, où le site est hébergé, sa licence, et où restent vos habitudes : sur votre appareil.",
+        LEGAL,
+        content,
+    )
+}
+
+// ----- Hors ligne -------------------------------------------------------------------
+
+/// Montrée par le service worker, sans réseau, pour une page jamais ouverte.
+pub fn offline(ctx: &Ctx) -> Page {
+    let content = main()
+        .class("lost lost--offline")
+        .child(div().class("lost__shape").child(shape("shape--lg")))
+        .child(h1().text("Hors ligne, pas hors série."))
+        .child(p().text(
+            "Il n'y a pas de réseau, et cette page n'est pas encore sur votre appareil. \
+             Vos habitudes, elles, sont là.",
+        ))
+        .child(
+            a().class("btn btn--primary")
+                .href("/app/")
+                .text("Ouvrir mes habitudes"),
+        );
+    layout(
+        ctx,
+        "Hors ligne — Routia",
+        "Cette page n'est pas encore sur votre appareil.",
+        pwa::OFFLINE,
         content,
     )
 }
